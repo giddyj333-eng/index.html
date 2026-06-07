@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Farm Game</title>
+
+<style>
+body { margin:0; overflow:hidden; font-family:sans-serif; }
+canvas { display:block; }
+
+/* 📱 MOBILE CONTROLS */
+#controls {
+  position: fixed;
+  bottom: 10px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#controls button {
+  font-size: 18px;
+  padding: 10px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(0,0,0,0.6);
+  color: white;
+}
+</style>
+</head>
+
+<body>
+<canvas id="game"></canvas>
+
+<div id="controls">
+  <button ontouchstart="keys.w=true" ontouchend="keys.w=false">⬆️</button>
+  <button ontouchstart="keys.a=true" ontouchend="keys.a=false">⬅️</button>
+  <button ontouchstart="keys.s=true" ontouchend="keys.s=false">⬇️</button>
+  <button ontouchstart="keys.d=true" ontouchend="keys.d=false">➡️</button>
+
+  <button onclick="toggleRide()">🐎</button>
+  <button ontouchstart="keys.shift=true" ontouchend="keys.shift=false">⚡</button>
+  <button onclick="toggleLead()">🐾</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let keys = {};
+let riding = false;
+let leading = null;
+
+// 🌙 TIME
+let time = 0;
+
+// 💰 coins
+let coins = 50;
+
+// 🧍 player
+let player = {x:200,y:200,size:20,speed:3};
+
+// 🐴 horse
+let horse = {x:250,y:250,size:30,speed:0,angle:0,stamina:100};
+
+// 🐾 pet
+let petType = "dog";
+let pet = {x:180,y:180,size:18};
+
+// 🐄 animals
+let animals = [
+  {x:100,y:200,type:"cow"},
+  {x:140,y:260,type:"pig"},
+  {x:180,y:220,type:"sheep"}
+];
+
+// 🏪 shop
+let shopkeeper = {x:1100,y:250};
+let shopOpen = false;
+
+// controls
+document.addEventListener("keydown", e=>{
+  keys[e.key.toLowerCase()] = true;
+
+  if(e.key==="e"){
+    let dx = player.x - shopkeeper.x;
+    let dy = player.y - shopkeeper.y;
+    if(Math.sqrt(dx*dx+dy*dy)<80) shopOpen=!shopOpen;
+  }
+});
+
+document.addEventListener("keyup", e=>{
+  keys[e.key.toLowerCase()] = false;
+});
+
+// 📱 buttons
+function toggleRide(){ riding=!riding; }
+
+function toggleLead(){
+  if(leading){ leading.leader=false; leading=null; }
+  else{
+    let best=999, near=null;
+    animals.forEach(a=>{
+      let d=Math.hypot(player.x-a.x,player.y-a.y);
+      if(d<best && d<70){best=d;near=a;}
+    });
+    if(near){leading=near;leading.leader=true;}
+  }
+}
+
+// 🐴 horse physics
+function updateHorse(){
+  if(!riding) return;
+
+  let gallop = keys.shift && horse.stamina>0;
+
+  if(keys.w) horse.speed += 0.08;
+  else horse.speed -= 0.05;
+
+  if(gallop){
+    horse.speed += 0.15;
+    horse.stamina -= 0.5;
+  } else horse.stamina += 0.2;
+
+  if(horse.stamina>100) horse.stamina=100;
+  if(horse.stamina<0) horse.stamina=0;
+
+  let max = gallop ? 7 : 4;
+  if(horse.speed>max) horse.speed=max;
+  if(horse.speed<-2) horse.speed=-2;
+
+  if(keys.a) horse.angle -= 0.05;
+  if(keys.d) horse.angle += 0.05;
+
+  horse.x += Math.cos(horse.angle)*horse.speed;
+  horse.y += Math.sin(horse.angle)*horse.speed;
+
+  player.x = horse.x;
+  player.y = horse.y;
+}
+
+// 🐄 animals follow
+function updateAnimals(){
+  animals.forEach(a=>{
+    if(a.leader){
+      let dx=player.x-a.x;
+      let dy=player.y-a.y;
+      a.x += dx*0.02;
+      a.y += dy*0.02;
+    }
+  });
+}
+
+// 🐾 pet follow
+function updatePet(){
+  pet.x += (player.x-pet.x)*0.05;
+  pet.y += (player.y-pet.y)*0.05;
+}
+
+// 🌞 day/night
+function drawSky(){
+  time+=0.0015;
+  if(time>1) time=0;
+
+  let dark=Math.abs(Math.sin(time*Math.PI));
+
+  let r=80+100*(1-dark);
+  let g=180*(1-dark);
+  let b=120*(1-dark);
+
+  ctx.fillStyle=`rgb(${r},${g},${b})`;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  if(dark>0.5){
+    ctx.fillStyle="rgba(0,0,0,0.3)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+  }
+}
+
+// 🐄 draw animals
+function drawAnimals(){
+  animals.forEach(a=>{
+    ctx.fillStyle="yellow";
+    ctx.fillRect(a.x,a.y,20,20);
+  });
+}
+
+// 🐴 horse
+function drawHorse(){
+  ctx.fillStyle="brown";
+  ctx.save();
+  ctx.translate(horse.x,horse.y);
+  ctx.rotate(horse.angle);
+  ctx.fillRect(-15,-15,30,30);
+  ctx.restore();
+
+  ctx.fillStyle="black";
+  ctx.fillRect(horse.x-20,horse.y-30,40,5);
+  ctx.fillStyle="lime";
+  ctx.fillRect(horse.x-20,horse.y-30,horse.stamina*0.4,5);
+}
+
+// 🧍 player
+function drawPlayer(){
+  ctx.fillStyle="blue";
+  ctx.fillRect(player.x,player.y,player.size,player.size);
+}
+
+// 🐾 pet
+function drawPet(){
+  ctx.fillStyle=petType==="dog"?"brown":petType==="cat"?"gray":"tan";
+  ctx.fillRect(pet.x,pet.y,18,18);
+}
+
+// 🏪 shop
+function drawShop(){
+  ctx.fillStyle="white";
+  ctx.fillRect(shopkeeper.x,shopkeeper.y,20,20);
+  ctx.fillStyle="black";
+  ctx.fillText("SHOP",shopkeeper.x-10,shopkeeper.y-10);
+
+  if(shopOpen){
+    ctx.fillStyle="rgba(0,0,0,0.7)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="white";
+    ctx.fillText("SHOP OPEN",50,50);
+    ctx.fillText("E near shopkeeper to close",50,80);
+  }
+}
+
+// 🎮 LOOP
+function loop(){
+  drawSky();
+
+  if(riding) updateHorse();
+  else{
+    if(keys.w) player.y-=player.speed;
+    if(keys.s) player.y+=player.speed;
+    if(keys.a) player.x-=player.speed;
+    if(keys.d) player.x+=player.speed;
+  }
+
+  updateAnimals();
+  updatePet();
+
+  drawAnimals();
+  drawHorse();
+  drawPet();
+  drawPlayer();
+  drawShop();
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
